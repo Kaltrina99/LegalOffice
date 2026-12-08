@@ -20,15 +20,45 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-builder.Services.Configure<LdapConfig>(builder.Configuration.GetSection("ldap"));
+var ldapSection = builder.Configuration.GetSection("ldap");
+var ldapSettings = ldapSection.Get<LdapConfig>()
+    ?? throw new InvalidOperationException("The ldap configuration section is required.");
+if (string.IsNullOrWhiteSpace(ldapSettings.Url)
+    || string.IsNullOrWhiteSpace(ldapSettings.UrlKesco)
+    || string.IsNullOrWhiteSpace(ldapSettings.SearchBase)
+    || string.IsNullOrWhiteSpace(ldapSettings.SearchBaseKesco)
+    || string.IsNullOrWhiteSpace(ldapSettings.SearchFilter))
+{
+    throw new InvalidOperationException(
+        "Configure ldap:Url, ldap:UrlKesco, ldap:SearchBase, ldap:SearchBaseKesco and ldap:SearchFilter.");
+}
+
+builder.Services.Configure<LdapConfig>(ldapSection);
 builder.Services.Configure<DatabaseSettings>(builder.Configuration.GetSection("ConnectionStrings"));
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException("Configure the ConnectionStrings:DefaultConnection setting.");
+}
+
+builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(connectionString));
 
 var apiSettingsSection = builder.Configuration.GetSection("APISettings");
 builder.Services.Configure<APISettings>(apiSettingsSection);
-var apiSettings = apiSettingsSection.Get<APISettings>();
-var key = Encoding.ASCII.GetBytes(apiSettings.SecretKey);
+var apiSettings = apiSettingsSection.Get<APISettings>()
+    ?? throw new InvalidOperationException("The APISettings configuration section is required.");
+if (string.IsNullOrWhiteSpace(apiSettings.SecretKey) || Encoding.UTF8.GetByteCount(apiSettings.SecretKey) < 32)
+{
+    throw new InvalidOperationException(
+        "Configure APISettings:SecretKey with a secret containing at least 32 UTF-8 bytes.");
+}
+
+if (string.IsNullOrWhiteSpace(apiSettings.ValidAudience) || string.IsNullOrWhiteSpace(apiSettings.ValidIssuer))
+{
+    throw new InvalidOperationException("Configure APISettings:ValidAudience and APISettings:ValidIssuer.");
+}
+
+var key = Encoding.UTF8.GetBytes(apiSettings.SecretKey);
 builder.Services.AddAuthentication(opt =>
 {
     opt.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
