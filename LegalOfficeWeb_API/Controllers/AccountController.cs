@@ -40,6 +40,15 @@ namespace LegalOfficeWeb_API.Controllers
                     return BadRequest();
                 }
                 var checkLdap = authenticationService.LDAPLogin(model.Username.ToLower(), model.Password);
+                if (checkLdap is null)
+                {
+                    return Unauthorized(new LogInResponseDTO
+                    {
+                        IsAuthSuccessful = false,
+                        ErrorMessage = "Invalid Authentication"
+                    });
+                }
+
                 int.TryParse(model.Username.ToLower().Replace("keds", "").Replace("kesco", ""), out int userId);
 
                 var user = accountRepository.GetByID(userId);
